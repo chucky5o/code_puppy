@@ -279,10 +279,16 @@ class QuestionModal(ModalScreen[QuestionResult]):
             return
         self._activate_option(options.highlighted)
 
-    def on_input_submitted(self, event: Input.Submitted) -> None:
+    def _commit_other_text(self, value: str) -> None:
+        """Apply a free-form 'Other' answer for the current question.
+
+        Shared by :meth:`on_input_submitted` (Enter in the input) and
+        :meth:`action_submit` (flush on modal submit) so a typed-but-not-Entered
+        custom answer is never silently dropped.
+        """
         qi = self._current
         other_idx = self._other_index(qi)
-        text = event.value.strip()
+        text = value.strip()
         if text:
             self._other_text[qi] = text
             if other_idx is not None:
@@ -297,6 +303,9 @@ class QuestionModal(ModalScreen[QuestionResult]):
                 self._multi_selected[qi].discard(other_idx)
                 if self._single_selected[qi] == other_idx:
                     self._single_selected[qi] = None
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        self._commit_other_text(event.value)
         self.query_one("#other-input", Input).remove_class("visible")
         self._refresh_after_change()
         self.query_one("#options", OptionList).focus()
@@ -331,6 +340,11 @@ class QuestionModal(ModalScreen[QuestionResult]):
         self.dismiss(([], True, False))
 
     def action_submit(self) -> None:
+        # Flush any text still sitting in a visible 'Other' input that the user
+        # never confirmed with Enter, so their custom answer isn't dropped.
+        other_input = self.query_one("#other-input", Input)
+        if other_input.has_class("visible") and other_input.value.strip():
+            self._commit_other_text(other_input.value)
         self.dismiss((self._build_answers(), False, False))
 
     # ------------------------------------------------------------------ result

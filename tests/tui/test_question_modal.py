@@ -169,6 +169,31 @@ async def test_other_text_entry(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_other_text_flushed_without_enter(monkeypatch):
+    """Regression: typing in 'Other' then submitting WITHOUT pressing Enter in
+    the input must still capture the custom answer (previously dropped)."""
+    from textual.widgets import Input
+
+    captured = _capture_responses(monkeypatch)
+    app = build_app()
+    async with app.run_test() as pilot:
+        await pilot.pause()
+        app._show_request_modal(_single_request())
+        await pilot.pause(0.1)
+        modal = app.screen
+        other_idx = modal._other_index(0)
+        modal._activate_option(other_idx)  # reveals + focuses the input
+        await pilot.pause(0.1)
+        other_input = modal.query_one("#other-input", Input)
+        other_input.value = "SQLite"  # user types but does NOT press Enter
+        modal.action_submit()  # straight to Ctrl+S / Submit
+        await pilot.pause(0.1)
+    answer = captured[0].answers[0]
+    assert answer["selected_options"] == ["Other"]
+    assert answer["other_text"] == "SQLite"
+
+
+@pytest.mark.asyncio
 async def test_selected_marker_survives_markup(monkeypatch):
     """[x]/[ ] markers must render literally, not be eaten as Rich markup."""
     from rich.text import Text
